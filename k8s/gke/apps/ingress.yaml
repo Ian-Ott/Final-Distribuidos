@@ -5,6 +5,7 @@ metadata:
   namespace: sdypp
   annotations:
     networking.gke.io/managed-certificates: frontend-cert
+    networking.gke.io/v1beta1.FrontendConfig: frontend-https-redirect
     kubernetes.io/ingress.global-static-ip-name: frontend-ip
 spec:
   defaultBackend:
