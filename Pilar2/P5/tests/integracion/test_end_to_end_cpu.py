@@ -90,7 +90,7 @@ def test_end_to_end_cpu(rabbitmq_channel):
     #
     method, properties, body = channel.basic_get(
         queue="tareas_pool",
-        auto_ack=True,
+        auto_ack=False,
     )
 
     assert method is not None

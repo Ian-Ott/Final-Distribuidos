@@ -76,7 +76,7 @@ def test_nct_envia_tarea_y_trp_fragmenta(rabbitmq_channel):
 
     method, properties, body = channel.basic_get(
         queue="tareas_pool",
-        auto_ack=True
+        auto_ack=False
     )
 
 
