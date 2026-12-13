@@ -6,14 +6,14 @@ import trp
 
 
 @pytest.mark.integration
-def test_nct_envia_tarea_y_trp_fragmenta(rabbitmq_channel):
+def test_nct_envia_tarea_y_trp_fragmenta(rabbitmq_channel, identidades,monkeypatch):
 
     channel = rabbitmq_channel
 
     channel.queue_declare(queue="tareas_pool")
     channel.queue_declare(queue="tareas")
 
-
+    monkeypatch.setattr(trp, "node_identity", identidades["trp"])
     trp.r = MagicMock()
 
     trp.r.get.return_value = "00"
@@ -103,9 +103,9 @@ def test_nct_envia_tarea_y_trp_fragmenta(rabbitmq_channel):
             break
 
 
-        chunks.append(
-            json.loads(body)
-        )
+        node_id, chunk = identidades["worker-cpu"].verify_message(json.loads(body))
+        assert node_id == "trp"
+        chunks.append(chunk)
 
 
     assert len(chunks) > 0

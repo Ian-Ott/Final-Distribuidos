@@ -5,7 +5,7 @@ import trp
 import worker
 
 
-def test_end_to_end_gpu(rabbitmq_channel):
+def test_end_to_end_gpu(rabbitmq_channel,identidades,monkeypatch):
 
     channel = rabbitmq_channel
 
@@ -17,7 +17,8 @@ def test_end_to_end_gpu(rabbitmq_channel):
     # -------------------------
     # Mock Redis
     # -------------------------
-
+    monkeypatch.setattr(trp, "node_identity", identidades["trp"])
+    monkeypatch.setattr(worker, "node_identity", identidades["worker-gpu"])
     trp.r = MagicMock()
     trp.r.get.return_value = "00"
     trp.r.rpush.return_value = None
@@ -196,7 +197,8 @@ def test_end_to_end_gpu(rabbitmq_channel):
     assert method is not None
 
 
-    solucion = json.loads(body)
+    node_id, solucion = identidades["nct"].verify_message(json.loads(body))
+    assert node_id == "worker-gpu"
 
 
     assert solucion is not None

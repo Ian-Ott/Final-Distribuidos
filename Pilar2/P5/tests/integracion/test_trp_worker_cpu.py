@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import worker_cpu
 
 
-def test_worker_cpu_publica_solucion(rabbitmq_channel):
+def test_worker_cpu_publica_solucion(rabbitmq_channel, identidades, monkeypatch):
 
     channel = rabbitmq_channel
 
@@ -14,7 +14,7 @@ def test_worker_cpu_publica_solucion(rabbitmq_channel):
     #
     # Dependencias del worker
     #
-
+    monkeypatch.setattr(worker_cpu, "node_identity", identidades["worker-cpu"])
     worker.channel = channel
     worker.r = MagicMock()
     worker.r.rpush.return_value = None
@@ -125,7 +125,8 @@ def test_worker_cpu_publica_solucion(rabbitmq_channel):
     assert method is not None
 
 
-    solucion = json.loads(body)
+    node_id, solucion = identidades["nct"].verify_message(json.loads(body))
+    assert node_id == "worker-cpu"
 
 
     assert solucion["task_id"] == "1"

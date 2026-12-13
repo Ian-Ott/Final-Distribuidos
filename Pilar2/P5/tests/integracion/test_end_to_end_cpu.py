@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 
 
-def test_end_to_end_cpu(rabbitmq_channel):
+def test_end_to_end_cpu(rabbitmq_channel, identidades,monkeypatch):
 
     channel = rabbitmq_channel
 
@@ -17,6 +17,8 @@ def test_end_to_end_cpu(rabbitmq_channel):
     channel.queue_declare(queue="tareas")
     channel.queue_declare(queue="soluciones")
 
+    monkeypatch.setattr(trp, "node_identity", identidades["trp"])
+    monkeypatch.setattr(worker_cpu, "node_identity", identidades["worker-cpu"])
     trp.r = MagicMock()
     trp.r.get.return_value = "0"
     trp.r.rpush.return_value = None
@@ -130,7 +132,8 @@ def test_end_to_end_cpu(rabbitmq_channel):
         )
 
         if method2 is not None:
-            solucion = json.loads(body2)
+            node_id, solucion = identidades["nct"].verify_message(json.loads(body2))
+            assert node_id == "worker-cpu"
             break
 
     assert solucion is not None
