@@ -30,7 +30,7 @@ def rabbitmq_channel():
     connection = pika.BlockingConnection(
         pika.ConnectionParameters(
             host="localhost",
-            port=5673,
+            port=5672,
             credentials=pika.PlainCredentials("guest", "guest")
         )
     )
