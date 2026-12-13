@@ -7,7 +7,6 @@ import pika
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from node_identity import NodeIdentity
 
 BASE = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..")
@@ -58,7 +57,9 @@ def _crear_par_de_claves(private_dir, public_dir, node_id):
 
 @pytest.fixture
 def identidades(tmp_path):
-    """{'nct': NodeIdentity, 'trp': ..., 'worker-cpu': ..., 'worker-gpu': ...}"""
+    """Devuelve {'nct': NodeIdentity, 'trp': ..., 'worker-cpu': ..., 'worker-gpu': ...}"""
+    from node_identity import NodeIdentity
+
     private_dir = tmp_path / "private"
     public_dir = tmp_path / "public"
     private_dir.mkdir()
