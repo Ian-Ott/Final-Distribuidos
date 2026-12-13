@@ -59,3 +59,17 @@ spec:
             limits:
               cpu: 200m
               memory: 256Mi
+          volumeMounts:
+            - name: node-private-key
+              mountPath: /run/node-identity/private
+              readOnly: true
+            - name: node-public-keys
+              mountPath: /run/node-identity/public
+              readOnly: true
+      volumes:
+        - name: node-private-key
+          secret:
+            secretName: node-identity-trp
+        - name: node-public-keys
+          configMap:
+            name: node-identity-public

@@ -81,3 +81,17 @@ spec:
               port: 8000
             initialDelaySeconds: 5
             periodSeconds: 10
+          volumeMounts:
+            - name: node-private-key
+              mountPath: /run/node-identity/private
+              readOnly: true
+            - name: node-public-keys
+              mountPath: /run/node-identity/public
+              readOnly: true
+      volumes:
+        - name: node-private-key
+          secret:
+            secretName: node-identity-nct
+        - name: node-public-keys
+          configMap:
+            name: node-identity-public

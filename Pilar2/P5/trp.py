@@ -383,7 +383,7 @@ def on_task(ch, method, properties, body):
             }
         )
 
-        subdivide_and_publish(tarea)
+        subdivide_and_publish(tarea, channel)
 
     
 

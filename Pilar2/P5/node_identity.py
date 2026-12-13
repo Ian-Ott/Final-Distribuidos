@@ -168,10 +168,10 @@ class NodeIdentity:
 
         return node_id, payload
 
-    def load_node_identity():
+def load_node_identity():
     """
     Carga la identidad del servicio desde variables de entorno.
-    Falla si faltan las claves: nunca inicia sin identidad.
+    Falla si faltan las claves.
     """
     node_id = os.environ["NODE_ID"]
     private_key_path = os.environ["NODE_PRIVATE_KEY_PATH"]
