@@ -142,6 +142,51 @@ jobs:
         with:
           cluster_name: sdypp-cluster
           location: us-central1-a
+      - name: Crear Secret de identidad NCT
+        env:
+          NODE_PRIVATE_KEY: ${{ secrets.NODE_NCT_PRIVATE_KEY }}
+        run: |
+          printf '%s' "$NODE_PRIVATE_KEY" > nct.pem
+
+          kubectl create secret generic node-identity-nct \
+            --from-file=nct.pem=nct.pem \
+            -n sdypp \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          rm -f nct.pem
+      
+      - name: Crear Secret de identidad TRP
+        env:
+          NODE_PRIVATE_KEY: ${{ secrets.NODE_TRP_PRIVATE_KEY }}
+        run: |
+          printf '%s' "$NODE_PRIVATE_KEY" > trp.pem
+
+          kubectl create secret generic node-identity-trp \
+            --from-file=trp.pem=trp.pem \
+            -n sdypp \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          rm -f trp.pem
+
+      - name: Crear Secret de identidad WORKER CPU
+        env:
+          NODE_PRIVATE_KEY: ${{ secrets.NODE_WORKERCPU_PRIVATE_KEY }}
+        run: |
+          printf '%s' "$NODE_PRIVATE_KEY" > worker-cpu.pem
+
+          kubectl create secret generic node-identity-worker-cpu \
+            --from-file=worker-cpu.pem=worker-cpu.pem \
+            -n sdypp \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          rm -f worker-cpu.pem
+
+      - name: Crear ConfigMap de claves públicas
+        run: |
+          kubectl create configmap node-identity-public \
+            --from-file=Pilar2/P5/.local/node-identity/public/ \
+            -n sdypp \
+            --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Sync app secrets from GitHub Secrets
         run: |

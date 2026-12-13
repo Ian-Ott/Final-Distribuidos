@@ -199,22 +199,36 @@ def wait_for_solution(task_id: str, timeout_seconds: int, data: str = None, diff
     workers que publican hashes inválidos esporádicamente (bug del binario
     CUDA bajo concurrencia, corrupción en GPU, etc.).
     """
+    
     deadline = time.time() + timeout_seconds
     verify_inline = data is not None and difficulty is not None
 
     while time.time() < deadline:
-        result = safe_basic_get('soluciones')
+        result = safe_basic_get("soluciones")
+
+        if result is None:
+            time.sleep(MINING_POLL_INTERVAL_SECONDS)
+            continue
+
+        method, _, body = result
+
+        # 1. Decodificar el mensaje antes de verificar su firma.
         try:
-            node_id, payload = node_identity.verify_message(solucion)
+            mensaje = json.loads(body)
+        except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
+            safe_basic_ack(method.delivery_tag)
+            NCT_SOLUTIONS_REJECTED.labels(reason="invalid_json").inc()
+            continue
+
+        # 2. Verificar identidad y firma del worker.
+        try:
+            node_id, solucion = node_identity.verify_message(mensaje)
 
             if node_id not in ("worker-cpu", "worker-gpu"):
-                raise ValueError("El emisor no es un worker autorizado")
-
-            solucion = payload
+                raise ValueError("Emisor no autorizado")
 
         except (ValueError, TypeError) as exc:
             safe_basic_ack(method.delivery_tag)
-
             NCT_SOLUTIONS_REJECTED.labels(
                 reason="invalid_signature"
             ).inc()
@@ -225,81 +239,58 @@ def wait_for_solution(task_id: str, timeout_seconds: int, data: str = None, diff
                     "ctx_event": "solution_signature_rejected",
                     "ctx_error": str(exc),
                 }
-                )
-
+            )
             continue
-        if result is not None:
-            method, _, body = result
-            if body is not None:
-                try:
-                    solucion = json.loads(body)
-                except json.JSONDecodeError:
-                    safe_basic_ack(method.delivery_tag)
-                    NCT_SOLUTIONS_REJECTED.labels(reason="invalid_json").inc()
-                    r.rpush("logs", json.dumps({
-                        "timestamp": time.time(),
-                        "event": "solucion_descartada",
-                        "task_id": task_id,
-                        "reason": "invalid_json",
-                    }))
-                    continue
 
-                solution_task_id = solucion.get("task_id")
-                if solution_task_id != task_id:
-                    safe_basic_ack(method.delivery_tag)
-                    NCT_SOLUTIONS_REJECTED.labels(reason="stale_task").inc()
-                    r.rpush("logs", json.dumps({
-                        "timestamp": time.time(),
-                        "event": "solucion_descartada",
-                        "task_id": task_id,
-                        "received_task_id": solution_task_id,
-                    }))
-                    continue
+        # 3. Comprobar que la solución corresponde a la tarea actual.
+        if solucion.get("task_id") != task_id:
+            safe_basic_ack(method.delivery_tag)
+            NCT_SOLUTIONS_REJECTED.labels(reason="stale_task").inc()
+            continue
 
-                if verify_inline:
-                    nonce = solucion.get("nonce")
-                    hash_recibido = solucion.get("hash")
-                    if not verify_hash(data, nonce, hash_recibido, difficulty):
-                        safe_basic_ack(method.delivery_tag)
-                        NCT_SOLUTIONS_REJECTED.labels(reason="invalid_pow").inc()
-                        r.rpush("logs", json.dumps({
-                            "timestamp": time.time(),
-                            "event": "solucion_descartada",
-                            "task_id": task_id,
-                            "reason": "invalid_pow",
-                            "nonce": nonce,
-                            "hash": hash_recibido,
-                        }))
-                        continue
+        # 4. Validar Proof of Work.
+        if verify_inline:
+            nonce = solucion.get("nonce")
+            hash_recibido = solucion.get("hash")
 
+            if not verify_hash(data, nonce, hash_recibido, difficulty):
                 safe_basic_ack(method.delivery_tag)
-                r.rpush("logs", json.dumps({
-                    "timestamp": time.time(),
-                    "event": "solucion_tomada",
-                    "task_id": task_id,
-                    "nonce": solucion.get("nonce"),
-                    "hash": solucion.get("hash"),
-                }))
-                log.info(
-                    "Solución recibida",
-                    extra={
-                        "ctx_event": "solution_received",
-                        "ctx_task_id": task_id,
-                        "ctx_nonce": solucion.get("nonce"),
-                        "ctx_hash": solucion.get("hash"),
-                    }
-                )
-                return solucion
+                NCT_SOLUTIONS_REJECTED.labels(reason="invalid_pow").inc()
+                continue
 
-        time.sleep(MINING_POLL_INTERVAL_SECONDS)
+        # 5. Confirmar únicamente después de validar el mensaje.
+        safe_basic_ack(method.delivery_tag)
+
+        r.rpush("logs", json.dumps({
+            "timestamp": time.time(),
+            "event": "solucion_tomada",
+            "task_id": task_id,
+            "nonce": solucion.get("nonce"),
+            "hash": solucion.get("hash"),
+            "worker_id": node_id,
+        }))
+
+        log.info(
+            "Solución recibida y autenticada",
+            extra={
+                "ctx_event": "solution_received",
+                "ctx_task_id": task_id,
+                "ctx_nonce": solucion.get("nonce"),
+                "ctx_worker": node_id,
+            }
+        )
+
+        return solucion
 
     NCT_MINING_TIMEOUTS.inc()
+
     r.rpush("logs", json.dumps({
         "timestamp": time.time(),
         "event": "minado_timeout",
         "task_id": task_id,
         "timeout_seconds": timeout_seconds,
     }))
+
     log.warning(
         "Timeout esperando solución",
         extra={
@@ -308,8 +299,8 @@ def wait_for_solution(task_id: str, timeout_seconds: int, data: str = None, diff
             "ctx_timeout": timeout_seconds,
         }
     )
-    return None
 
+    return None
 # -------------------------
 # CONFIGURACION
 # -------------------------

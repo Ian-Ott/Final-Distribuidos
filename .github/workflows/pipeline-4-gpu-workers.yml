@@ -8,7 +8,10 @@ on:
       - "Pilar2/P5/gpu-server.py"
       - "Pilar2/P5/brute_force_range.cu"
       - "Pilar2/P5/Dockerfile.worker"
+      - "Pilar2/P5/node_identity.py"
+      - "Pilar2/P5/node-identity/public/**"
       - "k8s/profesor/**"
+      - ".github/workflows/pipeline-4-gpu-workers.yml"
   workflow_dispatch:
 
 permissions:
@@ -18,6 +21,7 @@ permissions:
 env:
   REGION: us-central1
   REPO: sdypp
+  NAMESPACE: default
 
 jobs:
   gitleaks:
@@ -46,10 +50,11 @@ jobs:
 
   build-gpu-image:
     name: Build GPU Worker Image
-    needs: 
+    needs:
       - gitleaks
       - unit-tests
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -59,17 +64,24 @@ jobs:
           service_account: ${{ secrets.GCP_WIF_SERVICE_ACCOUNT }}
 
       - name: Configure Docker for Artifact Registry
-        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+        run: |
+          gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
       - name: Build and push GPU worker image
         run: |
           IMAGE="${{ env.REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPO }}/blockchain-worker-gpu"
-          docker build -t "${IMAGE}:${{ github.sha }}" -t "${IMAGE}:latest" \
-            -f Pilar2/P5/Dockerfile.worker Pilar2/P5/
+
+          docker build \
+            -t "${IMAGE}:${{ github.sha }}" \
+            -t "${IMAGE}:latest" \
+            -f Pilar2/P5/Dockerfile.worker \
+            Pilar2/P5/
+
           docker push "${IMAGE}:${{ github.sha }}"
           docker push "${IMAGE}:latest"
+
   integration-tests:
-    name: GPU integration Tests
+    name: GPU Integration Tests
     needs: build-gpu-image
     runs-on: ubuntu-latest
 
@@ -88,38 +100,67 @@ jobs:
       - name: Run GPU integration tests
         run: |
           pytest Pilar2/P5/tests/integracion/test_worker_gpu_server.py -v
+
   deploy-profesor:
     name: Deploy to Profesor Cluster
     needs: integration-tests
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_PROFESOR }}
         run: |
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG_PROFESOR }}" | base64 -d > ~/.kube/config
+          printf '%s' "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Verify connection to Profesor Cluster
+        run: |
+          kubectl cluster-info
+          kubectl get nodes
+
+      - name: Create or update GPU worker private key Secret
+        env:
+          NODE_WORKER_GPU_PRIVATE_KEY: ${{ secrets.NODE_WORKER_GPU_PRIVATE_KEY }}
+        run: |
+          if [ -z "$NODE_WORKER_GPU_PRIVATE_KEY" ]; then
+            echo "ERROR: NODE_WORKER_GPU_PRIVATE_KEY is not configured"
+            exit 1
+          fi
+
+          kubectl create secret generic node-identity-worker-gpu \
+            --from-literal=worker-gpu.pem="$NODE_WORKER_GPU_PRIVATE_KEY" \
+            --namespace="${{ env.NAMESPACE }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Create or update public keys ConfigMap
+        run: |
+          kubectl create configmap node-identity-public \
+            --from-file=Pilar2/P5/node-identity/public/ \
+            --namespace="${{ env.NAMESPACE }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Update image tags and deploy
         run: |
           REGISTRY="${{ env.REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPO }}"
+
           cd k8s/profesor
 
           sed -i "s|image: IMAGE_TAG|image: ${REGISTRY}/blockchain-worker-gpu:${{ github.sha }}|" gpu-server-deployment.yaml
+
           sed -i "s|image: IMAGE_TAG|image: ${REGISTRY}/blockchain-worker-gpu:${{ github.sha }}|" worker-deployment.yaml
 
-          kubectl apply -f .
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install test dependencies
-        run: |
-          pip install -r Pilar2/P5/requirements.txt
+          kubectl apply -f . --namespace="${{ env.NAMESPACE }}"
 
       - name: Wait for GPU deployment
         run: |
-          kubectl rollout status deployment/blockchain-gpu-server
-          kubectl rollout status deployment/blockchain-worker
+          kubectl rollout status deployment/blockchain-gpu-server \
+            --namespace="${{ env.NAMESPACE }}" \
+            --timeout=300s
 
-      
+          kubectl rollout status deployment/blockchain-worker \
+            --namespace="${{ env.NAMESPACE }}" \
+            --timeout=300s
