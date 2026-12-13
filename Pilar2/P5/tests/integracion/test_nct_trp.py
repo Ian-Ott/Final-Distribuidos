@@ -81,8 +81,6 @@ def test_nct_envia_tarea_y_trp_fragmenta(rabbitmq_channel):
 
     assert method is not None
 
-    channel.basic_ack(delivery_tag=method.delivery_tag)
-
     trp.on_task(
         channel,
         method,

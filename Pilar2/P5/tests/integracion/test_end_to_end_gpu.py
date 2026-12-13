@@ -155,7 +155,6 @@ def test_end_to_end_gpu(rabbitmq_channel):
 
     assert method is not None
 
-    channel.basic_ack(delivery_tag=method.delivery_tag)
 
     trp.on_task(channel, method, properties, body)
 
