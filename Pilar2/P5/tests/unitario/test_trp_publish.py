@@ -38,6 +38,6 @@ def test_publish_chunks(monkeypatch):
 
     }
 
-    trp.subdivide_and_publish(tarea)
+    trp.subdivide_and_publish(tarea,fake_channel)
 
     assert len(published) == 4
