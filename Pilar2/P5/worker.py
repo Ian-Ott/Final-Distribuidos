@@ -79,6 +79,7 @@ def rabbitmq_ssl_context():
 
 
 def callback(ch, method, properties, body):
+    tarea = {}
     try:
         mensaje = json.loads(body)
 

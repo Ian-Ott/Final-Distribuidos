@@ -384,6 +384,12 @@ def on_task(ch, method, properties, body):
         )
 
         subdivide_and_publish(tarea, channel)
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+
+    except Exception:
+        log.exception("Error procesando tarea del NCT")
+        # Tarea inválida o con firma mala: descartarla, no reencolarla
+        ch.basic_ack(delivery_tag=method.delivery_tag)
 
     
 
@@ -425,7 +431,7 @@ def main():
     )
     threading.Thread(target=heartbeat_consumer, daemon=True).start()
     threading.Thread(target=monitor_loop, daemon=True).start()
-    channel.basic_consume(queue='tareas_pool', on_message_callback=on_task, auto_ack=True)
+    channel.basic_consume(queue='tareas_pool', on_message_callback=on_task, auto_ack=False)
     log.info("Esperando tareas del NCT...")
     channel.start_consuming()
 

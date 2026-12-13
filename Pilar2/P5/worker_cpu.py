@@ -123,6 +123,7 @@ def mine_cpu(data: str, difficulty: str, start: int, end: int):
 # Si encuentra solución la publica en la cola soluciones para que el NCT la recoja.
 # Si no encuentra nada, no publica nada, simplemente termina y queda listo para la próxima tarea.
 def callback(ch, method, properties, body):
+    tarea = {}
     # auto_ack=False + ack manual al terminar: si el worker muere a mitad del
     # minado, la tarea queda sin ackear y RabbitMQ la reentrega a otro worker
     # en vez de perderse (bug M5). El ack se hace recién después de procesar.

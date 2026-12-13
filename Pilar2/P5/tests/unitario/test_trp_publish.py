@@ -24,6 +24,15 @@ def test_publish_chunks(monkeypatch):
 
     monkeypatch.setattr(trp, "tracer", fake_tracer)
 
+    fake_identity = MagicMock()
+    fake_identity.sign_message.side_effect = lambda payload: {
+        "node_id": "trp",
+        "payload": payload,
+        "signature": "firma-de-prueba"
+    }
+
+    monkeypatch.setattr(trp, "node_identity", fake_identity)
+
     tarea = {
 
         "task_id": "1",

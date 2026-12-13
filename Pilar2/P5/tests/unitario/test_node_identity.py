@@ -111,3 +111,12 @@ def test_invalid_signature_is_rejected(identities):
     message = worker.sign_message({
         "task_id": "abc123"
     })
+    # Firma válida en Base64, pero de OTRO mensaje: debe rechazarse
+    otra = worker.sign_message({
+        "task_id": "otro"
+    })
+
+    message["signature"] = otra["signature"]
+
+    with pytest.raises(ValueError):
+        nct.verify_message(message)
