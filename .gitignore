@@ -27,5 +27,8 @@ infra/*.tfstate.backup
 infra/terraform.tfvars
 infra/.terraform.lock.hcl
 
-# Identidades criptográficas locales de los nodos
-Pilar2/P5/.local/node-identity/private/
+# Claves PÚBLICAS de los nodos: no son secretas y el deploy las necesita
+!Pilar2/P5/node-identity/public/
+!Pilar2/P5/node-identity/public/*.pem
+# Por las dudas, las privadas nunca
+Pilar2/P5/node-identity/private/

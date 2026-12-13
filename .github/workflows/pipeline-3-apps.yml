@@ -184,7 +184,7 @@ jobs:
       - name: Crear ConfigMap de claves públicas
         run: |
           kubectl create configmap node-identity-public \
-            --from-file=Pilar2/P5/.local/node-identity/public/ \
+            --from-file=Pilar2/P5/node-identity/public/ \
             -n sdypp \
             --dry-run=client -o yaml | kubectl apply -f -
 
