@@ -75,13 +75,13 @@ def test_nct_envia_tarea_y_trp_fragmenta(rabbitmq_channel):
 
 
     method, properties, body = channel.basic_get(
-        queue="tareas_pool",
-        auto_ack=False
+    queue="tareas_pool",
+    auto_ack=False
     )
-
 
     assert method is not None
 
+    channel.basic_ack(delivery_tag=method.delivery_tag)
 
     trp.on_task(
         channel,
