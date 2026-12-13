@@ -280,7 +280,7 @@ CHUNK_SIZE  = 2_500_000   # cada sub-tarea cubre este rango
 # Recibe una tarea del NCT con start/end opcionales,
 # la fragmenta en chunks y publica cada uno en 'tareas'.
 # Cada chunk se publica como un mensaje separado en [tareas]. RabbitMQ los distribuye entre los workers disponibles automáticamente
-def subdivide_and_publish(tarea: dict):
+def subdivide_and_publish(tarea: dict, ch):
     with TRP_SUBDIVISION_SECONDS.time():
         task_id    = tarea.get("task_id")
         start      = tarea.get("start", 0)
@@ -333,7 +333,7 @@ def subdivide_and_publish(tarea: dict):
                     },
                 )
                 TRP_HASHES_ASSIGNED.inc(chunk_end - chunk_start + 1)
-                channel.basic_publish(
+                ch.basic_publish(
                     exchange='',
                     routing_key='tareas',
                     body=json.dumps(subtarea)
@@ -367,15 +367,14 @@ def on_task(ch, method, properties, body):
 
         log.info("Tarea recibida del NCT", ...)
 
-        subdivide_and_publish(tarea)
+        subdivide_and_publish(tarea, ch)
 
-        # Confirmar solamente cuando se publicaron todos los fragmentos
+        # Confirmar solamente cuando se publicaron todos los fragmentos.
         ch.basic_ack(delivery_tag=method.delivery_tag)
 
-    except Exception as e:
+    except Exception:
         log.exception("Error procesando tarea del NCT")
 
-        # Solicitar que RabbitMQ vuelva a entregar la tarea
         ch.basic_nack(
             delivery_tag=method.delivery_tag,
             requeue=True
