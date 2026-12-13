@@ -9,6 +9,7 @@ import uuid
 import logging
 import hashlib
 
+from node_identity import load_node_identity
 import observability as obs
 from observability import SERVICE_UP
 from prometheus_client import Counter, Histogram, Gauge
@@ -27,6 +28,7 @@ WORKER_ID = str(uuid.uuid4())[:8]
 r = None
 channel = None
 tracer = None
+node_identity = None
 
 
 
@@ -78,7 +80,12 @@ def rabbitmq_ssl_context():
 
 def callback(ch, method, properties, body):
     try:
-        tarea = json.loads(body)
+        mensaje = json.loads(body)
+
+        node_id, tarea = node_identity.verify_message(mensaje)
+
+        if node_id != "trp":
+            raise ValueError("La subtarea no fue enviada por el TrP")
         log.info(
             "Subtarea recibida",
             extra={
@@ -151,10 +158,12 @@ def callback(ch, method, properties, body):
                 "nonce": nonce,
                 "hash": hash_resultado
             }
+            mensaje_firmado = node_identity.sign_message(solucion)
+
             ch.basic_publish(
                 exchange='',
                 routing_key='soluciones',
-                body=json.dumps(solucion)
+                body=json.dumps(mensaje_firmado)
             )
             WORKER_SOLUTIONS.labels(worker_type=WORKER_TYPE).inc()
             data_str = tarea.get("data", "")
@@ -235,6 +244,9 @@ def main():
     global r
     global connection
     global channel
+    global node_identity
+
+    node_identity = load_node_identity()
 
     # -------------------------
     # OBSERVABILIDAD

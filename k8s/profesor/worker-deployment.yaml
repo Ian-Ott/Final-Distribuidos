@@ -21,15 +21,6 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
-      affinity:
-          nodeAffinity:
-            requiredDuringSchedulingIgnoredDuringExecution:
-              nodeSelectorTerms:
-              - matchExpressions:
-                - key: kubernetes.io/hostname
-                  operator: NotIn
-                  values:
-                  - knode01
       containers:
         - name: worker
           securityContext:
@@ -39,13 +30,20 @@ spec:
               drop:
               - ALL
           image: IMAGE_TAG
+          env:
+            - name: NODE_ID
+              value: "worker-gpu"
+            - name: NODE_PRIVATE_KEY_PATH
+              value: "/run/node-identity/private/worker-gpu.pem"
+            - name: NODE_PUBLIC_KEYS_DIR
+              value: "/run/node-identity/public"
           command: ["python3", "worker.py"]
           ports:
             - name: metrics
               containerPort: 9000
           env:
             - name: RABBITMQ_HOST
-              value: "34.136.234.51"
+              value: "34.60.187.47"
             - name: GPU_SERVICE_URL
               value: "http://blockchain-gpu-server:8000/mine"
             # Tracing apagado: este pod vive en el cluster del profesor y no

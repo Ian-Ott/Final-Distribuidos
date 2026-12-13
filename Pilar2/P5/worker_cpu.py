@@ -8,6 +8,7 @@ import threading
 import hashlib
 import logging
 
+from node_identity import load_node_identity
 import observability as obs
 from observability import SERVICE_UP
 from prometheus_client import Counter, Histogram, Gauge
@@ -17,6 +18,7 @@ from metrics import WORKER_TASKS,WORKER_SOLUTIONS,WORKER_TASK_SECONDS,RABBIT_CON
 # No sabe nada de bloques, transacciones ni blockchain — solo mina
 log = obs.setup_logging("worker-cpu")
 
+node_identity = None
 WORKER_TYPE = "cpu"
 WORKER_ID = str(uuid.uuid4())[:8] # Generamos un ID aleatorio único. Le tomamos solo los primeros 8 caracteres.
 HAS_GPU = False # No mina en GPU
@@ -125,7 +127,12 @@ def callback(ch, method, properties, body):
     # minado, la tarea queda sin ackear y RabbitMQ la reentrega a otro worker
     # en vez de perderse (bug M5). El ack se hace recién después de procesar.
     try:
-        tarea = json.loads(body)
+        mensaje = json.loads(body)
+
+        node_id, tarea = node_identity.verify_message(mensaje)
+
+        if node_id != "trp":
+            raise ValueError("La subtarea no fue enviada por el TrP")
 
         log.info(
             "Subtarea recibida",
@@ -166,14 +173,18 @@ def callback(ch, method, properties, body):
                 )
 
         if nonce is not None:
+            solucion = {
+                "task_id": tarea.get("task_id"),
+                "nonce": nonce,
+                "hash": hash_resultado,
+            }
+
+            mensaje_firmado = node_identity.sign_message(solucion)
+
             channel.basic_publish(
                 exchange='',
                 routing_key='soluciones',
-                body=json.dumps({
-                    "task_id": tarea.get("task_id"),
-                    "nonce": nonce,
-                    "hash": hash_resultado,
-                })
+                body=json.dumps(mensaje_firmado)
             )
             log.info(
                 "Solución publicada",
@@ -250,6 +261,9 @@ def main():
     global r
     global connection
     global channel
+    global node_identity
+
+    node_identity = load_node_identity()
 
     # -------------------------
     # OBSERVABILIDAD

@@ -30,6 +30,13 @@ spec:
               drop:
               - ALL
           image: IMAGE_TAG
+          env:
+            - name: NODE_ID
+              value: "worker-cpu"
+            - name: NODE_PRIVATE_KEY_PATH
+              value: "/run/node-identity/private/worker-cpu.pem"
+            - name: NODE_PUBLIC_KEYS_DIR
+              value: "/run/node-identity/public"
           ports:
             - name: metrics
               containerPort: 9000

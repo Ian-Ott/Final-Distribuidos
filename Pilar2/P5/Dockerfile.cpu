@@ -5,4 +5,5 @@ RUN pip install -r requirements.txt
 COPY observability.py .
 COPY metrics.py .
 COPY worker_cpu.py .
+COPY node_identity.py .
 CMD ["python3", "worker_cpu.py"]

@@ -1,7 +1,7 @@
 import json
 from unittest.mock import MagicMock
 
-import worker
+import worker_cpu
 
 
 def test_worker_cpu_publica_solucion(rabbitmq_channel):

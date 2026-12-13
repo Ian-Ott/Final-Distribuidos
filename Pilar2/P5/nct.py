@@ -17,6 +17,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from cryptography.exceptions import InvalidSignature
 
+from node_identity import load_node_identity
+
 # Métricas de dominio. Se incrementan en los mismos puntos donde ya se escribe
 # a la lista "logs" de Redis, así toda señal de negocio queda también en Prometheus.
 import observability as obs
@@ -28,6 +30,7 @@ NCT_PENDING_TX,NCT_BLOCKCHAIN_LEN,NCT_DIFFICULTY_ZEROS,NCT_MINING_ACTIVE,RABBIT_
 log = obs.setup_logging("nct")
 r = None
 channel = None
+node_identity = None
 app = FastAPI()
 
 @app.on_event("startup")
@@ -201,6 +204,30 @@ def wait_for_solution(task_id: str, timeout_seconds: int, data: str = None, diff
 
     while time.time() < deadline:
         result = safe_basic_get('soluciones')
+        try:
+            node_id, payload = node_identity.verify_message(solucion)
+
+            if node_id not in ("worker-cpu", "worker-gpu"):
+                raise ValueError("El emisor no es un worker autorizado")
+
+            solucion = payload
+
+        except (ValueError, TypeError) as exc:
+            safe_basic_ack(method.delivery_tag)
+
+            NCT_SOLUTIONS_REJECTED.labels(
+                reason="invalid_signature"
+            ).inc()
+
+            log.warning(
+                "Solución descartada por firma inválida",
+                extra={
+                    "ctx_event": "solution_signature_rejected",
+                    "ctx_error": str(exc),
+                }
+                )
+
+            continue
         if result is not None:
             method, _, body = result
             if body is not None:
@@ -824,7 +851,8 @@ def _mine_one_block():
                 "ctx_end": TOTAL,
             }
         )
-        safe_basic_publish('tareas_pool', json.dumps(tarea_completa))
+        mensaje_firmado = node_identity.sign_message(tarea_completa)
+        safe_basic_publish('tareas_pool', json.dumps(mensaje_firmado))
         log.info(
             "Tarea enviada",
             extra={
@@ -1031,6 +1059,18 @@ def main():
     obs.instrument_requests()
     obs.instrument_redis()
     tracer = obs.get_tracer("nct")
+
+    global node_identity
+
+    node_identity = load_node_identity()
+
+    log.info(
+        "Identidad criptográfica cargada",
+        extra={
+            "ctx_event": "node_identity_loaded",
+            "ctx_node_id": node_identity.node_id,
+        }
+    )
 
 
     r = connect_redis()

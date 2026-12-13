@@ -27,16 +27,6 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
-      affinity:
-          nodeAffinity:
-            requiredDuringSchedulingIgnoredDuringExecution:
-              nodeSelectorTerms:
-              - matchExpressions:
-                - key: kubernetes.io/hostname
-                  operator: NotIn
-                  values:
-                  - knode06
-                  - knode05
       containers:
         - name: gpu-server
           securityContext:
@@ -51,7 +41,7 @@ spec:
             - containerPort: 8000
           env:
             - name: RABBITMQ_HOST
-              value: "34.136.234.51"
+              value: "34.60.187.47"
             # Tracing apagado: no alcanza el Alloy de GKE desde el cluster del
             # profesor (ver nota en worker-deployment.yaml).
             - name: OTEL_SDK_DISABLED

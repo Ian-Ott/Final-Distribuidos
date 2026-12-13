@@ -8,6 +8,7 @@ import logging
 import ssl
 import urllib.request
 
+from node_identity import load_node_identity
 import observability as obs
 from observability import SERVICE_UP
 from prometheus_client import Counter, Gauge, Histogram
@@ -19,6 +20,7 @@ log = obs.setup_logging("trp")
 r = None
 channel = None
 tracer = None
+node_identity = None
 # -------------------------
 # CONEXIONES
 # -------------------------
@@ -333,10 +335,12 @@ def subdivide_and_publish(tarea: dict, ch):
                     },
                 )
                 TRP_HASHES_ASSIGNED.inc(chunk_end - chunk_start + 1)
-                ch.basic_publish(
+                mensaje_firmado = node_identity.sign_message(subtarea)
+
+                channel.basic_publish(
                     exchange='',
                     routing_key='tareas',
-                    body=json.dumps(subtarea)
+                    body=json.dumps(mensaje_firmado)
                 )
                 TRP_CHUNKS.inc()
             log.info(
@@ -363,22 +367,25 @@ def subdivide_and_publish(tarea: dict, ch):
 
 def on_task(ch, method, properties, body):
     try:
-        tarea = json.loads(body)
+        mensaje = json.loads(body)
 
-        log.info("Tarea recibida del NCT", ...)
+        node_id, tarea = node_identity.verify_message(mensaje)
 
-        subdivide_and_publish(tarea, ch)
+        if node_id != "nct":
+            raise ValueError("La tarea no fue enviada por el NCT")
 
-        # Confirmar solamente cuando se publicaron todos los fragmentos.
-        ch.basic_ack(delivery_tag=method.delivery_tag)
-
-    except Exception:
-        log.exception("Error procesando tarea del NCT")
-
-        ch.basic_nack(
-            delivery_tag=method.delivery_tag,
-            requeue=True
+        log.info(
+            "Tarea autenticada del NCT",
+            extra={
+                "ctx_event": "authenticated_task_received",
+                "ctx_node_id": node_id,
+                "ctx_task_id": tarea.get("task_id"),
+            }
         )
+
+        subdivide_and_publish(tarea)
+
+    
 
 
 
@@ -387,6 +394,9 @@ def main():
     global r
     global connection
     global channel
+    global node_identity
+
+    node_identity = load_node_identity()
 
 
     # -------------------------
@@ -415,7 +425,7 @@ def main():
     )
     threading.Thread(target=heartbeat_consumer, daemon=True).start()
     threading.Thread(target=monitor_loop, daemon=True).start()
-    channel.basic_consume(queue='tareas_pool', on_message_callback=on_task, auto_ack=False)
+    channel.basic_consume(queue='tareas_pool', on_message_callback=on_task, auto_ack=True)
     log.info("Esperando tareas del NCT...")
     channel.start_consuming()
 
