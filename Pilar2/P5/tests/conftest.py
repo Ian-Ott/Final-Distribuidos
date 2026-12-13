@@ -24,3 +24,27 @@ def rabbitmq_channel():
     yield channel
 
     connection.close()
+
+@pytest.fixture
+def rabbitmq_channel():
+    connection = pika.BlockingConnection(
+        pika.ConnectionParameters(
+            host="localhost",
+            port=5673,
+            credentials=pika.PlainCredentials("guest", "guest")
+        )
+    )
+
+    channel = connection.channel()
+
+    # Limpiar colas de ejecuciones anteriores.
+    for queue in ("tareas_pool", "tareas", "soluciones"):
+        channel.queue_declare(queue=queue)
+        channel.queue_purge(queue=queue)
+
+    yield channel
+
+    for queue in ("tareas_pool", "tareas", "soluciones"):
+        channel.queue_purge(queue=queue)
+
+    connection.close()
