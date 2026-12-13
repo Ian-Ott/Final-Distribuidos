@@ -15,9 +15,9 @@ def test_worker_cpu_publica_solucion(rabbitmq_channel, identidades, monkeypatch)
     # Dependencias del worker
     #
     monkeypatch.setattr(worker_cpu, "node_identity", identidades["worker-cpu"])
-    worker.channel = channel
-    worker.r = MagicMock()
-    worker.r.rpush.return_value = None
+    worker_cpu.channel = channel
+    worker_cpu.r = MagicMock()
+    worker_cpu.r.rpush.return_value = None
 
 
     #
@@ -30,10 +30,10 @@ def test_worker_cpu_publica_solucion(rabbitmq_channel, identidades, monkeypatch)
     cm.__enter__.return_value = span
     cm.__exit__.return_value = False
 
-    worker.tracer = MagicMock()
-    worker.tracer.start_as_current_span.return_value = cm
+    worker_cpu.tracer = MagicMock()
+    worker_cpu.tracer.start_as_current_span.return_value = cm
 
-    worker.obs.extract_trace_context = MagicMock(
+    worker_cpu.obs.extract_trace_context = MagicMock(
         return_value=None
     )
 
@@ -50,19 +50,19 @@ def test_worker_cpu_publica_solucion(rabbitmq_channel, identidades, monkeypatch)
 
     metric.time.return_value = timer
 
-    worker.WORKER_TASKS = MagicMock(
+    worker_cpu.WORKER_TASKS = MagicMock(
         labels=MagicMock(return_value=metric)
     )
 
-    worker.WORKER_SOLUTIONS = MagicMock(
+    worker_cpu.WORKER_SOLUTIONS = MagicMock(
         labels=MagicMock(return_value=metric)
     )
 
-    worker.WORKER_TASK_SECONDS = MagicMock(
+    worker_cpu.WORKER_TASK_SECONDS = MagicMock(
         labels=MagicMock(return_value=metric)
     )
 
-    worker.HASHES_TOTAL = MagicMock(
+    worker_cpu.HASHES_TOTAL = MagicMock(
         labels=MagicMock(return_value=metric)
     )
 
@@ -83,7 +83,7 @@ def test_worker_cpu_publica_solucion(rabbitmq_channel, identidades, monkeypatch)
     channel.basic_publish(
         exchange="",
         routing_key="tareas",
-        body=json.dumps(tarea)
+        body=json.dumps(identidades["trp"].sign_message(tarea))
     )
 
 
@@ -104,7 +104,7 @@ def test_worker_cpu_publica_solucion(rabbitmq_channel, identidades, monkeypatch)
     # Ejecutamos callback real
     #
 
-    worker.callback(
+    worker_cpu.callback(
         channel,
         method,
         properties,

@@ -84,7 +84,7 @@ def test_end_to_end_cpu(rabbitmq_channel, identidades,monkeypatch):
     channel.basic_publish(
         exchange="",
         routing_key="tareas_pool",
-        body=json.dumps(tarea),
+        body=json.dumps(identidades["nct"].sign_message(tarea)),
     )
 
     #

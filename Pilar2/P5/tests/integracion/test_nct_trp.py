@@ -70,7 +70,7 @@ def test_nct_envia_tarea_y_trp_fragmenta(rabbitmq_channel, identidades,monkeypat
     channel.basic_publish(
         exchange="",
         routing_key="tareas_pool",
-        body=json.dumps(tarea)
+        body=json.dumps(identidades["nct"].sign_message(tarea))
     )
 
 
