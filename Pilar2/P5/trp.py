@@ -362,15 +362,24 @@ def subdivide_and_publish(tarea: dict):
 # -------------------------
 
 def on_task(ch, method, properties, body):
-    tarea = json.loads(body)
-    log.info(
-        "Tarea recibida del NCT",
-        extra={
-            "ctx_event": "task_received",
-            "ctx_task_id": tarea.get("task_id"),
-        },
-    )
-    subdivide_and_publish(tarea)
+    try:
+        tarea = json.loads(body)
+
+        log.info("Tarea recibida del NCT", ...)
+
+        subdivide_and_publish(tarea)
+
+        # Confirmar solamente cuando se publicaron todos los fragmentos
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+
+    except Exception as e:
+        log.exception("Error procesando tarea del NCT")
+
+        # Solicitar que RabbitMQ vuelva a entregar la tarea
+        ch.basic_nack(
+            delivery_tag=method.delivery_tag,
+            requeue=True
+        )
 
 
 
@@ -407,7 +416,7 @@ def main():
     )
     threading.Thread(target=heartbeat_consumer, daemon=True).start()
     threading.Thread(target=monitor_loop, daemon=True).start()
-    channel.basic_consume(queue='tareas_pool', on_message_callback=on_task, auto_ack=True)
+    channel.basic_consume(queue='tareas_pool', on_message_callback=on_task, auto_ack=False)
     log.info("Esperando tareas del NCT...")
     channel.start_consuming()
 
