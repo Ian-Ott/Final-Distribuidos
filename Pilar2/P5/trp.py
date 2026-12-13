@@ -337,7 +337,7 @@ def subdivide_and_publish(tarea: dict, ch):
                 TRP_HASHES_ASSIGNED.inc(chunk_end - chunk_start + 1)
                 mensaje_firmado = node_identity.sign_message(subtarea)
 
-                channel.basic_publish(
+                ch.basic_publish(
                     exchange='',
                     routing_key='tareas',
                     body=json.dumps(mensaje_firmado)
@@ -366,6 +366,7 @@ def subdivide_and_publish(tarea: dict, ch):
 # -------------------------
 
 def on_task(ch, method, properties, body):
+    #Se verifica que el mensaje sea valido y autenticado
     try:
         mensaje = json.loads(body)
 
@@ -373,7 +374,13 @@ def on_task(ch, method, properties, body):
 
         if node_id != "nct":
             raise ValueError("La tarea no fue enviada por el NCT")
-
+    except Exception:
+        log.exception("Tarea inválida o firma incorrecta: se descarta")
+        # Tarea inválida o con firma mala: descartarla, no reencolarla
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+    # Después procesamos y publicamos los fragmentos.
+    try:
         log.info(
             "Tarea autenticada del NCT",
             extra={
@@ -383,13 +390,18 @@ def on_task(ch, method, properties, body):
             }
         )
 
-        subdivide_and_publish(tarea, channel)
+        subdivide_and_publish(tarea, ch)
+
         ch.basic_ack(delivery_tag=method.delivery_tag)
 
     except Exception:
-        log.exception("Error procesando tarea del NCT")
-        # Tarea inválida o con firma mala: descartarla, no reencolarla
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        log.exception("Error procesando o publicando tarea del NCT")
+
+        # Error de procesamiento: RabbitMQ vuelve a encolar la tarea.
+        ch.basic_nack(
+            delivery_tag=method.delivery_tag,
+            requeue=True
+        )
 
     
 
