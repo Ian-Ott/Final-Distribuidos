@@ -77,7 +77,7 @@ __global__ void brute_force_kernel(
     const char *base, int base_len,
     const char *prefix, int prefix_len,
     uint64_t start, uint64_t count,
-    uint64_t *found_nonce, uint8_t *found_hash, int *found_flag)
+    uint64_t *found_nonce, uint8_t *found_hash, int *found_flag, unsigned long long *hashes_done)
 {
     uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= count) return;
@@ -94,6 +94,7 @@ __global__ void brute_force_kernel(
 
     uint8_t digest[16];
     md5((const uint8_t *)msg, total_len, digest);
+    atomicAdd(hashes_done, 1ULL);
 
     const char *hexchars = "0123456789abcdef";
     char hex[33];
@@ -131,6 +132,11 @@ int main(int argc, char *argv[]) {
     uint64_t range_end   = (uint64_t)atoll(argv[4]);
     int base_len   = strlen(base);
     int prefix_len = strlen(prefix);
+    unsigned long long *d_hashes_done;
+    unsigned long long h_hashes_done = 0;
+
+    cudaMalloc(&d_hashes_done, sizeof(unsigned long long));
+    cudaMemset(d_hashes_done, 0, sizeof(unsigned long long));
 
     if (range_start > range_end) {
         printf("Error: rango_inicio debe ser menor o igual a rango_fin\n");
@@ -186,7 +192,7 @@ int main(int argc, char *argv[]) {
 
         brute_force_kernel<<<blocks, threads>>>(
             d_base, base_len, d_prefix, prefix_len,
-            current, count, d_nonce, d_hash, d_flag);
+            current, count, d_nonce, d_hash, d_flag, d_hashes_done);
         cudaError_t err = cudaGetLastError();
 
         if(err != cudaSuccess)
@@ -206,6 +212,18 @@ int main(int argc, char *argv[]) {
         current += count;
     }
 
+    cudaMemcpy(
+    &h_hashes_done,
+    d_hashes_done,
+    sizeof(unsigned long long),
+    cudaMemcpyDeviceToHost
+    );
+
+    printf(
+        "Hashes calculados: %llu\n",
+        h_hashes_done
+    );
+
     if (h_flag) {
         cudaMemcpy(&h_nonce, d_nonce, sizeof(uint64_t), cudaMemcpyDeviceToHost);
         cudaMemcpy(h_hash,   d_hash,  16,               cudaMemcpyDeviceToHost);
@@ -221,6 +239,6 @@ int main(int argc, char *argv[]) {
     }
 
     cudaFree(d_base); cudaFree(d_prefix);
-    cudaFree(d_nonce); cudaFree(d_hash); cudaFree(d_flag);
+    cudaFree(d_nonce); cudaFree(d_hash); cudaFree(d_flag);cudaFree(d_hashes_done);
     return 0;
 }

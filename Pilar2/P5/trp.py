@@ -129,7 +129,22 @@ def heartbeat_consumer():
                     "ctx_event": "gpu_heartbeat",
                 },
             )
+            heartbeat = json.loads(body)
+
+            # Mantener el mecanismo actual de disponibilidad.
             r.set("heartbeat:gpu-server", "alive", ex=30)
+
+            # Guardar la capacidad informada por el GPU Server.
+            r.set(
+                "gpu:capacity",
+                json.dumps({
+                    "status": heartbeat.get("status"),
+                    "timestamp": heartbeat.get("timestamp"),
+                    "capacity": heartbeat.get("capacity", {}),
+                    "gpu_busy": heartbeat.get("gpu_busy", False)
+                }),
+                ex=30
+            )
         except Exception as e:
             log.warning(f"heartbeat write fallo (sigo consumiendo): {e}")
 
@@ -323,6 +338,7 @@ def subdivide_and_publish(tarea: dict, ch):
                     "start":      chunk_start,
                     "end":        chunk_end,
                     "_trace":     trace_ctx,
+                    "_published_at": time.time(),
                 }
                 log.info(
                     "Publicando chunk",

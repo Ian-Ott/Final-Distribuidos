@@ -78,5 +78,99 @@ data:
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "targets": [ { "expr": "sum by (reason) (rate(nct_solutions_rejected_total[5m]))", "refId": "A", "legendFormat": "{{reason}}" } ]
         }
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "Hashes por segundo CPU",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [
+            {
+              "expr": "rate(worker_hashes_total{worker_type=\"cpu\"}[1m])",
+              "refId": "A",
+              "legendFormat": "CPU"
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "type": "timeseries",
+          "title": "Hashes por segundo GPU",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [
+            {
+              "expr": "rate(gpu_hashes_processed_total[1m])",
+              "refId": "A",
+              "legendFormat": "GPU"
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "type": "timeseries",
+          "title": "Latencia RabbitMQ a Workers",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": { "unit": "s" }
+          },
+          "targets": [
+            {
+              "expr": "sum by (worker_type) (rate(worker_queue_wait_seconds_sum[5m])) / sum by (worker_type) (rate(worker_queue_wait_seconds_count[5m]))",
+              "refId": "A",
+              "legendFormat": "{{worker_type}}"
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "Tiempo de minería por dificultad",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": { "unit": "s" }
+          },
+          "targets": [
+            {
+              "expr": "sum by (difficulty) (rate(nct_block_mining_seconds_sum[5m])) / sum by (difficulty) (rate(nct_block_mining_seconds_count[5m]))",
+              "refId": "A",
+              "legendFormat": "Dificultad {{difficulty}}"
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "type": "timeseries",
+          "title": "Tiempo de validación del bloque",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 36 },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": { "unit": "s" }
+          },
+          "targets": [
+            {
+              "expr": "rate(nct_block_validation_seconds_sum[5m]) / rate(nct_block_validation_seconds_count[5m])",
+              "refId": "A",
+              "legendFormat": "Validación"
+            }
+          ]
+        }
       ]
     }

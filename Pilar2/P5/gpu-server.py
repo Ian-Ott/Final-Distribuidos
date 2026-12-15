@@ -15,6 +15,8 @@ import observability as obs
 from observability import SERVICE_UP
 from metrics import GPU_MINE_REQUESTS, GPU_SOLUTIONS, GPU_MINE_SECONDS,RABBIT_CONNECTED,GPU_BUSY,GPU_HASHES_REQUESTED,GPU_ERRORS
 
+GPU_INFO = {}
+GPU_BUSY_STATE = threading.Event()
 
 log = obs.setup_logging("gpu-server")
 app = FastAPI()
@@ -140,6 +142,8 @@ def heartbeat_loop():
                         {
                             "status": "alive",
                             "timestamp": time.time(),
+                            "capacity": GPU_INFO,
+                            "gpu_busy": GPU_BUSY_STATE.is_set()
                         }
                     ),
                 )
@@ -199,19 +203,13 @@ class MineRequest(BaseModel):
     end: int
 
 
-def get_gpu_name():
-
+def get_gpu_info():
     device = c_int()
 
-    err = libcudart.cudaGetDevice(
-        ctypes.byref(device)
-    )
-
+    err = libcudart.cudaGetDevice(ctypes.byref(device))
     if err != 0:
-        log.warning(
-            f"cudaGetDevice fallo: {err}"
-        )
-        return ""
+        log.warning(f"cudaGetDevice fallo: {err}")
+        return {}
 
     prop = CudaDeviceProp()
 
@@ -221,21 +219,20 @@ def get_gpu_name():
     )
 
     if err != 0:
-        log.warning(
-            f"cudaGetDeviceProperties fallo: {err}"
+        log.warning(f"cudaGetDeviceProperties fallo: {err}")
+        return {}
+
+    return {
+        "gpu_name": prop.name.decode(
+            "utf-8", errors="ignore"
+        ).strip("\x00"),
+        "compute_capability": f"{prop.major}.{prop.minor}",
+        "multiprocessors": prop.multiProcessorCount,
+        "memory_total_mb": round(
+            prop.totalGlobalMem / (1024 * 1024), 2
         )
-        return ""
+    }
 
-    gpu = prop.name.decode(
-        "utf-8",
-        errors="ignore"
-    ).strip("\x00")
-
-    log.info(
-        f"GPU detectada con CUDA: {gpu}"
-    )
-
-    return gpu.lower()
 
 
 def select_binary(gpu):
@@ -257,14 +254,22 @@ def select_binary(gpu):
 def mine(req: MineRequest):
     GPU_HASHES_REQUESTED.inc(req.end - req.start + 1)
     GPU_MINE_REQUESTS.inc()
-    gpu = get_gpu_name()
-    log.info(f"GPU detectada: {gpu}")
+    gpu_info = get_gpu_info()
+
+    if not gpu_info:
+        raise RuntimeError("No se pudieron obtener las propiedades de CUDA")
+
+    gpu = gpu_info["gpu_name"].lower()
+
+    log.info(f"GPU detectada: {gpu_info}")
+
     binary = select_binary(gpu)
     log.info(f"Binario seleccionado: {binary}")
     log.info(
         f"Nuevo trabajo: dificultad={req.difficulty} "
         f"rango={req.start}-{req.end}"
     )
+    GPU_BUSY_STATE.set()
     GPU_BUSY.set(1)
     try:
         with GPU_MINE_SECONDS.time():
@@ -280,6 +285,7 @@ def mine(req: MineRequest):
                 text=True
             )
     finally:
+        GPU_BUSY_STATE.clear()
         GPU_BUSY.set(0)
 
     if "Nonce encontrado:" in (result.stdout or ""):
@@ -296,6 +302,16 @@ def mine(req: MineRequest):
         )
     if not result.stdout:
         log.warning("El binario CUDA no produjo salida")
+
+    import re
+
+    match = re.search(
+        r"Hashes calculados:\s*(\d+)",
+        result.stdout or ""
+    )
+
+    if match:
+        GPU_HASHES_PROCESSED.inc(int(match.group(1)))
 
     return {"stdout": result.stdout}
 
@@ -323,6 +339,15 @@ def main():
         c_int
     ]
     libcudart.cudaGetDeviceProperties.restype = c_int
+
+    global GPU_INFO
+
+    GPU_INFO = get_gpu_info()
+
+    if not GPU_INFO:
+        log.warning("No se pudo detectar la GPU al iniciar")
+    else:
+        log.info(f"Capacidad GPU detectada: {GPU_INFO}")
 
 
     # --- Observabilidad ---------------------------------------------------------

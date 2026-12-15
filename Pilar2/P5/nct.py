@@ -24,7 +24,7 @@ from node_identity import load_node_identity
 import observability as obs
 from observability import SERVICE_UP
 from metrics import (NCT_BLOCKS, NCT_MINING_SECONDS, NCT_TX_RECEIVED, NCT_SOLUTIONS_REJECTED,NCT_MINING_TIMEOUTS,
-NCT_PENDING_TX,NCT_BLOCKCHAIN_LEN,NCT_DIFFICULTY_ZEROS,NCT_MINING_ACTIVE,RABBIT_CONNECTED,REDIS_CONNECTED)
+NCT_PENDING_TX,NCT_BLOCKCHAIN_LEN,NCT_DIFFICULTY_ZEROS,NCT_MINING_ACTIVE,RABBIT_CONNECTED,REDIS_CONNECTED,NCT_BLOCK_VALIDATION_SECONDS)
 
 # API REST que expone endpoints para el mundo exterior y coordina todo el proceso de creación de bloques.
 log = obs.setup_logging("nct")
@@ -903,7 +903,18 @@ def _mine_one_block():
 
         block["nonce"] = nonce
         block["block_hash"] = hash_recibido
-        if not validate_block(block, ultimo["block_hash"]):
+        validation_start = time.perf_counter()
+
+        block_is_valid = validate_block(
+            block,
+            ultimo["block_hash"]
+        )
+
+        NCT_BLOCK_VALIDATION_SECONDS.observe(
+            time.perf_counter() - validation_start
+        )
+
+        if not block_is_valid:
             for tx in pending_txs:
                 if tx.get("op_id"):
                     mark_operation_failed(tx["op_id"], "block_invalid")
@@ -924,7 +935,9 @@ def _mine_one_block():
 
         confirmed_at = time.time()
         NCT_BLOCKS.inc()
-        NCT_MINING_SECONDS.observe(confirmed_at - mine_start)
+        NCT_MINING_SECONDS.labels(
+            difficulty=str(len(difficulty))
+        ).observe(confirmed_at - mine_start)
         mining_span.set_attribute("block_index", block["index"])
         r.rpush("logs", json.dumps({
             "timestamp": confirmed_at,

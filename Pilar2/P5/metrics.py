@@ -29,8 +29,14 @@ GPU_ERRORS = Counter(
 NCT_BLOCKS = Counter("nct_blocks_total", "Bloques minados y confirmados")
 NCT_MINING_SECONDS = Histogram(
     "nct_block_mining_seconds",
-    "Tiempo desde que se publica la tarea hasta que llega una solucion valida",
-    buckets=(0.5, 1, 2, 5, 10, 20, 30, 60, 120, 180),
+    "Tiempo desde la publicación hasta la solución válida por dificultad",
+    ["difficulty"],
+    buckets=(0.5, 1, 2, 5, 10, 20, 30, 60, 120, 180)
+)
+NCT_BLOCK_VALIDATION_SECONDS = Histogram(
+    "nct_block_validation_seconds",
+    "Tiempo empleado exclusivamente en validar un bloque",
+    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5)
 )
 NCT_TX_RECEIVED = Counter("nct_transactions_received_total", "Transacciones recibidas", ["tx_type"])
 NCT_SOLUTIONS_REJECTED = Counter("nct_solutions_rejected_total", "Soluciones descartadas por el NCT", ["reason"])
@@ -77,4 +83,16 @@ HASHES_TOTAL = Counter(
 GPU_REQUEST_ERRORS = Counter(
     "worker_gpu_request_errors_total",
     "Errores al llamar al GPU Server"
+)
+
+GPU_HASHES_PROCESSED = Counter(
+    "gpu_hashes_processed_total",
+    "Cantidad real de hashes calculados por CUDA"
+)
+
+WORKER_QUEUE_WAIT_SECONDS = Histogram(
+    "worker_queue_wait_seconds",
+    "Tiempo desde la publicación del chunk hasta su recepción",
+    ["worker_type"],
+    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10)
 )

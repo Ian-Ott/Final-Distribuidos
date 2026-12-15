@@ -12,7 +12,7 @@ from node_identity import load_node_identity
 import observability as obs
 from observability import SERVICE_UP
 from prometheus_client import Counter, Histogram, Gauge
-from metrics import WORKER_TASKS,WORKER_SOLUTIONS,WORKER_TASK_SECONDS,RABBIT_CONNECTED,REDIS_CONNECTED,HASHES_TOTAL
+from metrics import WORKER_TASKS,WORKER_SOLUTIONS,WORKER_TASK_SECONDS,RABBIT_CONNECTED,REDIS_CONNECTED,HASHES_TOTAL,WORKER_QUEUE_WAIT_SECONDS
 # Este archivo es un minero de GPU... digo, de CPU.
 # Su único trabajo es recibir un desafío matemático, resolverlo por fuerza bruta, y reportar la solución.
 # No sabe nada de bloques, transacciones ni blockchain — solo mina
@@ -145,6 +145,13 @@ def callback(ch, method, properties, body):
                 "ctx_end": tarea["end"],
             },
         )
+
+        published_at = tarea.get("_published_at")
+
+        if published_at is not None:
+            WORKER_QUEUE_WAIT_SECONDS.labels(
+                worker_type=WORKER_TYPE
+            ).observe(max(0, time.time() - float(published_at)))
 
         # Continuamos la traza propagada por el TrP (contexto en el payload).
         parent_ctx = obs.extract_trace_context(tarea.get("_trace"))
