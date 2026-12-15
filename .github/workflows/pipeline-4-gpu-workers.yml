@@ -21,7 +21,7 @@ permissions:
 env:
   REGION: us-central1
   REPO: sdypp
-  NAMESPACE: default
+  NAMESPACE: alumno-ian-ott
 
 jobs:
   gitleaks:
@@ -102,20 +102,16 @@ jobs:
           pytest Pilar2/P5/tests/integracion/test_worker_gpu_server.py -v
 
   deploy-profesor:
-    name: Deploy to Profesor Cluster
+    name: Deploy to Cluster
     needs: integration-tests
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, windows]
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup kubeconfig
-        env:
-          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_PROFESOR }}
-        run: |
-          mkdir -p ~/.kube
-          printf '%s' "$KUBE_CONFIG" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
 
       - name: Verify connection to Profesor Cluster
         run: |
